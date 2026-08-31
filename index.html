@@ -2,31 +2,74 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Disc Golf Customizer</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Disc Forge | Pro Customizer</title>
     <style>
-        body { font-family: sans-serif; max-width: 600px; margin: 2rem auto; }
-        .control-group { margin-bottom: 1rem; }
-        label { display: inline-block; width: 150px; }
+        /* Clean, Modern CSS Reset & Variables */
+        :root { --bg: #1e1e24; --panel: #2b2b36; --text: #f5f5f5; --accent: #00d2ff; }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        
+        /* Top Navigation */
+        nav { background: var(--panel); padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #333; }
+        .logo { font-weight: bold; font-size: 1.5rem; color: var(--accent); }
+        .nav-links button { background: none; border: none; color: #888; font-size: 1rem; margin-left: 2rem; cursor: pointer; transition: color 0.2s; }
+        .nav-links button.active, .nav-links button:hover { color: var(--text); font-weight: bold; }
+
+        /* Main Workspace */
+        .workspace { display: flex; flex: 1; height: 100%; }
+        
+        /* Left Sidebar Controls */
+        .sidebar { width: 320px; background: var(--panel); padding: 2rem; display: flex; flex-direction: column; gap: 1.5rem; overflow-y: auto; border-right: 1px solid #333; z-index: 10; }
+        .control-group { display: flex; flex-direction: column; gap: 0.5rem; }
+        label { font-size: 0.9rem; text-transform: uppercase; letter-spacing: 1px; color: #aaa; display: flex; justify-content: space-between; }
+        input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+        
+        .btn-download { background: var(--accent); color: #000; border: none; padding: 1rem; font-size: 1rem; font-weight: bold; cursor: pointer; border-radius: 4px; margin-top: auto; transition: background 0.2s; }
+        .btn-download:hover { background: #00b8e6; }
+        .btn-download:disabled { background: #555; color: #888; cursor: not-allowed; }
+
+        /* Right 3D Canvas Area */
+        .canvas-container { flex: 1; position: relative; display: flex; justify-content: center; align-items: center; background: radial-gradient(circle at center, #2a2a35 0%, var(--bg) 100%); }
+        canvas { width: 100%; height: 100%; display: block; outline: none; }
     </style>
 </head>
 <body>
-    <h2>Design Your Disc</h2>
-    
-    <div class="control-group">
-        <label for="rimWidth">Rim Width (mm):</label>
-        <input type="range" id="rimWidth" min="15" max="25" value="21" step="0.5">
-        <span id="rimWidthVal">21</span>
-    </div>
-    
-    <div class="control-group">
-        <label for="plh">Parting Line (mm):</label>
-        <input type="range" id="plh" min="2" max="10" value="6" step="0.1">
-        <span id="plhVal">6</span>
+
+    <!-- Top Menu -->
+    <nav>
+        <div class="logo">Disc Forge</div>
+        <div class="nav-links" id="typeMenu">
+            <button class="active" data-type="driver">Driver</button>
+            <button data-type="midrange">Midrange</button>
+            <button data-type="putter">Putter</button>
+        </div>
+    </nav>
+
+    <!-- Workspace -->
+    <div class="workspace">
+        <aside class="sidebar">
+            <h2 id="discTitle">Driver Configuration</h2>
+            
+            <div class="control-group">
+                <label>Rim Width <span id="rimWidthVal">21 mm</span></label>
+                <input type="range" id="rimWidth" min="18" max="25" value="21" step="0.5">
+            </div>
+
+            <div class="control-group">
+                <label>Parting Line Height <span id="plhVal">6 mm</span></label>
+                <input type="range" id="plh" min="4" max="10" value="6" step="0.1">
+            </div>
+
+            <button class="btn-download" id="downloadBtn">Export STL</button>
+        </aside>
+
+        <main class="canvas-container">
+            <div id="3d-preview" style="width: 100%; height: 100%;"></div>
+        </main>
     </div>
 
-    <button id="generateBtn">Generate & Download STL</button>
-    <p id="status">Ready.</p>
-
+    <!-- The type="module" allows us to use import statements in app.js -->
     <script type="module" src="app.js"></script>
 </body>
 </html>
