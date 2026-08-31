@@ -1,7 +1,6 @@
-<!DOCTYPE html>
-import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { OrbitControls } from 'https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js';
-import OpenSCAD from 'https://unpkg.com/openscad-wasm@latest/dist/index.js';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+//import OpenSCAD from 'https://esm.sh/openscad-wasm';
 
 // ==========================================
 // 1. UI & STATE MANAGEMENT
