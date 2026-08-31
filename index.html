@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Disc Golf Customizer</title>
+    <style>
+        body { font-family: sans-serif; max-width: 600px; margin: 2rem auto; }
+        .control-group { margin-bottom: 1rem; }
+        label { display: inline-block; width: 150px; }
+    </style>
+</head>
+<body>
+    <h2>Design Your Disc</h2>
+    
+    <div class="control-group">
+        <label for="rimWidth">Rim Width (mm):</label>
+        <input type="range" id="rimWidth" min="15" max="25" value="21" step="0.5">
+        <span id="rimWidthVal">21</span>
+    </div>
+    
+    <div class="control-group">
+        <label for="plh">Parting Line (mm):</label>
+        <input type="range" id="plh" min="2" max="10" value="6" step="0.1">
+        <span id="plhVal">6</span>
+    </div>
+
+    <button id="generateBtn">Generate & Download STL</button>
+    <p id="status">Ready.</p>
+
+    <script type="module" src="app.js"></script>
+</body>
+</html>
