@@ -1,26 +1,60 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-//import OpenSCAD from 'https://esm.sh/openscad-wasm';
+import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 
 // ==========================================
-// 1. UI & STATE MANAGEMENT
+// 1. REGULATION CONFIGURATIONS
 // ==========================================
 const discConfigs = {
-    driver:   { title: "Driver Configuration",   rimWidth: { min: 18, max: 25, default: 21 },   plh: { min: 4, max: 10, default: 6 } },
-    midrange: { title: "Midrange Configuration", rimWidth: { min: 12, max: 17.5, default: 15 }, plh: { min: 3, max: 8, default: 5 } },
-    putter:   { title: "Putter Configuration",   rimWidth: { min: 8, max: 11.5, default: 10 },  plh: { min: 1, max: 6, default: 4 } }
+    driver: { 
+        title: "Driver Configuration", 
+        diameter: { min: 210, max: 215, default: 212 },
+        rimWidth: { min: 16, max: 25, default: 21 },
+        rimDepth: { min: 11, max: 13, default: 12 },
+        plh: { min: 5, max: 10, default: 7 },
+        totalHeight: { min: 14, max: 18, default: 16 },
+        domeCurve: { min: 2.0, max: 4.0, default: 2.5 }
+    },
+    midrange: { 
+        title: "Midrange Configuration", 
+        diameter: { min: 212, max: 217, default: 214 },
+        rimWidth: { min: 12, max: 16, default: 14 },
+        rimDepth: { min: 12, max: 14, default: 13 },
+        plh: { min: 3, max: 8, default: 5 },
+        totalHeight: { min: 16, max: 20, default: 18 },
+        domeCurve: { min: 1.5, max: 3.5, default: 2.0 }
+    },
+    putter: { 
+        title: "Putter Configuration", 
+        diameter: { min: 210, max: 214, default: 212 },
+        rimWidth: { min: 8, max: 12, default: 10 },
+        rimDepth: { min: 13, max: 16, default: 15 },
+        plh: { min: 2, max: 6, default: 3 },
+        totalHeight: { min: 18, max: 22, default: 20 },
+        domeCurve: { min: 1.2, max: 2.5, default: 1.6 }
+    }
 };
 
+const sliders = ['diameter', 'rimWidth', 'rimDepth', 'plh', 'totalHeight', 'domeCurve'];
 const elements = {
     menuBtns: document.querySelectorAll('#typeMenu button'),
     title: document.getElementById('discTitle'),
-    rimSlider: document.getElementById('rimWidth'),
-    plhSlider: document.getElementById('plh'),
-    rimVal: document.getElementById('rimWidthVal'),
-    plhVal: document.getElementById('plhVal'),
     downloadBtn: document.getElementById('downloadBtn'),
     container: document.getElementById('3d-preview')
 };
+
+// Map sliders and their value displays
+sliders.forEach(id => {
+    elements[id] = document.getElementById(id);
+    elements[`val-${id}`] = document.getElementById(`val-${id}`);
+    
+    // Live update listener
+    elements[id].addEventListener('input', (e) => {
+        let suffix = id === 'domeCurve' ? '' : ' mm';
+        elements[`val-${id}`].innerText = `${e.target.value}${suffix}`;
+        update3DPreview(64); // Fast resolution for UI dragging
+    });
+});
 
 // Handle Nav Menu Clicks
 elements.menuBtns.forEach(btn => {
@@ -31,32 +65,19 @@ elements.menuBtns.forEach(btn => {
         const config = discConfigs[e.target.dataset.type];
         elements.title.innerText = config.title;
         
-        elements.rimSlider.min = config.rimWidth.min;
-        elements.rimSlider.max = config.rimWidth.max;
-        elements.rimSlider.value = config.rimWidth.default;
-        elements.rimVal.innerText = `${config.rimWidth.default} mm`;
-
-        elements.plhSlider.min = config.plh.min;
-        elements.plhSlider.max = config.plh.max;
-        elements.plhSlider.value = config.plh.default;
-        elements.plhVal.innerText = `${config.plh.default} mm`;
-
-        update3DPreview();
+        sliders.forEach(id => {
+            elements[id].min = config[id].min;
+            elements[id].max = config[id].max;
+            elements[id].value = config[id].default;
+            let suffix = id === 'domeCurve' ? '' : ' mm';
+            elements[`val-${id}`].innerText = `${config[id].default}${suffix}`;
+        });
+        update3DPreview(64);
     });
 });
 
-// Live slider updates
-elements.rimSlider.addEventListener('input', (e) => {
-    elements.rimVal.innerText = `${e.target.value} mm`;
-    update3DPreview();
-});
-elements.plhSlider.addEventListener('input', (e) => {
-    elements.plhVal.innerText = `${e.target.value} mm`;
-    update3DPreview();
-});
-
 // ==========================================
-// 2. THREE.JS LIVE PREVIEW ENGINE
+// 2. THREE.JS ENGINE & CAD LOGIC
 // ==========================================
 let scene, camera, renderer, discMesh;
 
@@ -64,7 +85,7 @@ function initThreeJS() {
     scene = new THREE.Scene();
     
     camera = new THREE.PerspectiveCamera(45, elements.container.clientWidth / elements.container.clientHeight, 1, 1000);
-    camera.position.set(0, 150, 300);
+    camera.position.set(0, 150, 250);
 
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(elements.container.clientWidth, elements.container.clientHeight);
@@ -100,104 +121,90 @@ function initThreeJS() {
     });
 }
 
-function update3DPreview() {
-    const rimWidth = parseFloat(elements.rimSlider.value);
-    const plh = parseFloat(elements.plhSlider.value);
-    
-    const diameter = 212;
-    const rimDepth = 12;
-    const plateThickness = 1.5;
-    const domeHeight = 4;
+// The Core Math Engine
+function update3DPreview(resolution = 64) {
+    const diameter = parseFloat(elements.diameter.value);
+    const rimWidth = parseFloat(elements.rimWidth.value);
+    const rimDepth = parseFloat(elements.rimDepth.value);
+    const plh = parseFloat(elements.plh.value);
+    const totalHeight = parseFloat(elements.totalHeight.value);
+    const domeCurve = parseFloat(elements.domeCurve.value);
     
     const radius = diameter / 2;
     const innerRadius = radius - rimWidth;
+    const innerRimSlant = 2.5; // Fixed mm slant on the inside rim wall
 
     const points = [];
     
-    for (let x = 0; x <= innerRadius; x += 1) {
-        const y = rimDepth + domeHeight * (1 - Math.pow(x / innerRadius, 2));
+    // 1. Center Bottom of Flight Plate (x=0 must be first for a solid object)
+    points.push(new THREE.Vector2(0, rimDepth));
+    
+    // 2. Inner Edge of Flight Plate
+    points.push(new THREE.Vector2(innerRadius, rimDepth));
+    
+    // 3. Inner Rim Wall (slanted down)
+    points.push(new THREE.Vector2(innerRadius + innerRimSlant, 0));
+    
+    // 4. Curved Bottom Nose (Quadratic Bezier from inner wall to PLH)
+    for (let i = 1; i <= 10; i++) {
+        let t = i / 10;
+        let p0 = { x: innerRadius + innerRimSlant, y: 0 };
+        let p1 = { x: radius, y: 0 }; // Control point pushes the nose out
+        let p2 = { x: radius, y: plh };
+        
+        let x = (1-t)*(1-t)*p0.x + 2*(1-t)*t*p1.x + t*t*p2.x;
+        let y = (1-t)*(1-t)*p0.y + 2*(1-t)*t*p1.y + t*t*p2.y;
+        points.push(new THREE.Vector2(x, y));
+    }
+
+    // 5. Dome Curve (from outer edge PLH back to top center)
+    // We step backwards toward 0
+    for (let x = radius - 0.5; x > 0; x -= 0.5) {
+        let nx = x / radius; // Normalized distance 0 to 1
+        // Power function creates the "shoulder" of the disc
+        let y = plh + (totalHeight - plh) * (1 - Math.pow(nx, domeCurve));
         points.push(new THREE.Vector2(x, y));
     }
     
-    points.push(new THREE.Vector2(innerRadius, rimDepth));
-    points.push(new THREE.Vector2(radius - (rimWidth * 0.4), rimDepth + (domeHeight * 0.3)));
-    points.push(new THREE.Vector2(radius, plh)); 
-    points.push(new THREE.Vector2(radius - 2, 0));
-    points.push(new THREE.Vector2(innerRadius, 0));
-    points.push(new THREE.Vector2(innerRadius, rimDepth - plateThickness));
-    points.push(new THREE.Vector2(0, rimDepth - plateThickness));
+    // 6. Top Center of Flight Plate (x=0 must be last to seal the solid volume)
+    points.push(new THREE.Vector2(0, totalHeight));
 
-    const geometry = new THREE.LatheGeometry(points, 64);
-    
+    // Revolve into 3D
+    const geometry = new THREE.LatheGeometry(points, resolution);
     discMesh.geometry.dispose(); 
     discMesh.geometry = geometry;
 }
 
+
 // ==========================================
-// 3. OPENSCAD EXPORT ENGINE (WASM)
+// 3. SECURE STL EXPORT LOGIC
 // ==========================================
-elements.downloadBtn.addEventListener('click', async () => {
-    const originalText = elements.downloadBtn.innerText;
-    elements.downloadBtn.innerText = "Compiling High-Res STL...";
-    elements.downloadBtn.disabled = true;
+elements.downloadBtn.addEventListener('click', () => {
+    // 1. Crank resolution up to 256 segments so the exported circle is perfectly smooth
+    update3DPreview(256); 
 
-    const rimWidth = elements.rimSlider.value;
-    const plh = elements.plhSlider.value;
+    // 2. Parse the mesh into an STL string natively in the browser
+    const exporter = new STLExporter();
+    const stlString = exporter.parse(scene);
 
-    const scadScript = `
-        $fn = 150; 
-        diameter = 212;
-        rim_width = ${rimWidth};
-        rim_depth = 12;
-        plate_thickness = 1.5;
-        dome_height = 4;
-        plh = ${plh};
-        
-        radius = diameter / 2;
-        inner_radius = radius - rim_width;
-        
-        rotate_extrude(angle=360) {
-            dome_points = [for (x = [0 : 0.5 : inner_radius]) [x, rim_depth + dome_height * (1 - pow(x / inner_radius, 2))]];
-            rim_points = [
-                [inner_radius, rim_depth],
-                [radius - (rim_width * 0.4), rim_depth + (dome_height * 0.3)],
-                [radius, plh],
-                [radius - 2, 0],
-                [inner_radius, 0],
-                [inner_radius, rim_depth - plate_thickness],
-                [0, rim_depth - plate_thickness]
-            ];
-            polygon(concat(dome_points, rim_points));
-        }
-    `;
-
-    try {
-        const instance = await OpenSCAD(); 
-        instance.FS.writeFile('/disc.scad', scadScript);
-        instance.callMain(['/disc.scad', '-o', '/disc.stl']);
-        
-        const stlData = instance.FS.readFile('/disc.stl');
-        
-        const blob = new window.Blob([stlData], { type: 'model/stl' });
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `custom_disc_w${rimWidth}_p${plh}.stl`;
-        document.body.appendChild(a);
-        a.click();
-        
-        setTimeout(() => { document.body.removeChild(a); window.URL.revokeObjectURL(url); }, 100);
-    } catch (error) {
-        console.error("Export failed:", error);
-        alert("Failed to compile the STL. Please check the console.");
-    } finally {
-        elements.downloadBtn.innerText = originalText;
-        elements.downloadBtn.disabled = false;
-    }
+    // 3. Force download
+    const blob = new window.Blob([stlString], { type: 'text/plain' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Custom_Disc_D${elements.diameter.value}_W${elements.rimWidth.value}.stl`;
+    document.body.appendChild(a);
+    a.click();
+    
+    // Cleanup
+    setTimeout(() => { 
+        document.body.removeChild(a); 
+        window.URL.revokeObjectURL(url); 
+        // 4. Drop resolution back down so UI slider drag remains fast
+        update3DPreview(64);
+    }, 100);
 });
 
-// ==========================================
-// 4. BOOTSTRAP APP
-// ==========================================
+// Boot the App
 initThreeJS();
-update3DPreview();
+update3DPreview(64);
